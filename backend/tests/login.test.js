@@ -273,3 +273,172 @@ test('Database failure returns generic 500', async (t) => {
     error: 'Internal server error'
   });
 });
+
+test('Login issues HttpOnly refresh cookie', async () => {
+  const res = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const cookies = res.headers['set-cookie'] || [];
+
+  const cookie = cookies.find(value =>
+    value.startsWith('resolve_refresh=')
+  );
+
+  assert.ok(cookie);
+  assert.ok(cookie.includes('HttpOnly'));
+  assert.ok(cookie.includes('SameSite=Strict'));
+  assert.ok(cookie.includes('Path=/api/auth'));
+  assert.ok(cookie.includes('Expires='));
+});
+
+test('Login excludes refresh credentials from JSON', async () => {
+  const res = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  assert.deepEqual(
+    Object.keys(res.body).sort(),
+    [
+      'accessToken',
+      'expiresIn',
+      'message',
+      'organization',
+      'user'
+    ]
+  );
+});
+
+test('Session stores refresh digest', async () => {
+  const res = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const claims = verifyAccess(res.body.accessToken);
+
+  const session = await Session.findById(claims.sid)
+    .select('+currentHash');
+
+  assert.ok(session);
+  assert.ok(/^[a-f0-9]{64}$/.test(session.currentHash));
+
+  const cookie = res.headers['set-cookie'].find(
+    value => value.startsWith('resolve_refresh=')
+  );
+
+  const value = decodeURIComponent(
+    cookie.split(';')[0].split('=')[1]
+  );
+
+  const [sessionId, secret] = value.split('.');
+  const { createHash } = await import('node:crypto');
+
+  const expected = createHash('sha256')
+    .update(secret)
+    .digest('hex');
+
+  assert.ok(sessionId === claims.sid);
+  assert.ok(session.currentHash === expected);
+  assert.ok(session.currentHash !== secret);
+});
+
+test('New session has correct initial state', async () => {
+  const res = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const claims = verifyAccess(res.body.accessToken);
+
+  const session = await Session.findById(claims.sid);
+
+  assert.equal(session.version, 0);
+  assert.equal(session.revokedAt, null);
+  assert.equal(session.currentHash, undefined);
+
+  const remaining = session.expiresAt.getTime() - Date.now();
+
+  assert.ok(remaining > 0);
+  assert.ok(remaining <= 604800000);
+});
+
+test('Successful refresh rotates session', async () => {
+  const agent = request.agent(app);
+
+  const login = await agent
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const claims = verifyAccess(login.body.accessToken);
+
+  const before = await Session.findById(claims.sid);
+
+  const result = await agent
+    .post('/api/auth/refresh')
+    .set('Origin', process.env.APP_ORIGIN)
+    .expect(200);
+
+  const after = await Session.findById(claims.sid);
+
+  assert.equal(after.version, before.version + 1);
+
+  assert.equal(
+    after.expiresAt.getTime(),
+    before.expiresAt.getTime()
+  );
+
+  assert.equal(result.body.expiresIn, 600);
+
+  const updatedClaims = verifyAccess(result.body.accessToken);
+
+  assert.equal(updatedClaims.sub, userId);
+  assert.equal(updatedClaims.org, orgId);
+  assert.equal(updatedClaims.sid, claims.sid);
+});
+
+test('Refresh requires a cookie', async () => {
+  await request(app)
+    .post('/api/auth/refresh')
+    .set('Origin', process.env.APP_ORIGIN)
+    .expect(401);
+});
+
+test('Refresh requires trusted origin', async () => {
+  await request(app)
+    .post('/api/auth/refresh')
+    .expect(403);
+});
+
+test('Refresh response excludes private session data', async () => {
+  const agent = request.agent(app);
+
+  await agent
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const result = await agent
+    .post('/api/auth/refresh')
+    .set('Origin', process.env.APP_ORIGIN)
+    .expect(200);
+
+  assert.deepEqual(
+    Object.keys(result.body).sort(),
+    ['accessToken', 'expiresIn']
+  );
+
+  assert.equal(
+    result.headers['cache-control'],
+    'no-store'
+  );
+});

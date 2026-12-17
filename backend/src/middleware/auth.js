@@ -1,5 +1,5 @@
 ﻿import { verifyAccess } from '../services/accessToken.js';
-import { Session } from '../models/Session.js';
+import { findActiveSession } from '../services/sessionService.js';
 import { Membership } from '../models/Membership.js';
 import { HttpError } from './errorHandler.js';
 
@@ -19,13 +19,11 @@ export async function requireAuth(req, res, next) {
     throw new HttpError(401, 'Unauthorized');
   }
 
-  const session = await Session.findOne({
-    _id: claims.sid,
+  const session = await findActiveSession({
+    sessionId: claims.sid,
     userId: claims.sub,
-    orgId: claims.org,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() }
-  }).lean();
+    orgId: claims.org
+  });
 
   if (!session) {
     throw new HttpError(401, 'Unauthorized');

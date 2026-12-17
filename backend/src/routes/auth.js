@@ -1,4 +1,5 @@
-﻿import { Router } from 'express';
+﻿import { refresh } from '../controllers/refreshController.js';
+import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
 import {
@@ -46,4 +47,18 @@ auth.get(
   '/me',
   requireAuth,
   getProfile
+);
+
+const refreshLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+auth.post(
+  '/refresh',
+  requireTrustedOrigin,
+  refreshLimiter,
+  refresh
 );

@@ -2,15 +2,27 @@
 import { User } from '../models/User.js';
 import { Membership } from '../models/Membership.js';
 import { Session } from '../models/Session.js';
-import { hashPassword, verifyPassword } from '../utils/password.js';
+import {
+  hashPassword,
+  verifyPassword
+} from '../utils/password.js';
 import { signAccess } from './accessToken.js';
 import { HttpError } from '../middleware/errorHandler.js';
+import { SESSION_LIFETIME_MS } from '../config/cookies.js';
+import {
+  generateRefreshSecret,
+  digestRefreshSecret
+} from './refresh.js';
 
 const dummyHash = hashPassword(
   randomBytes(32).toString('hex')
 );
 
-export async function loginUser({ email, password, orgId }) {
+export async function loginUser({
+  email,
+  password,
+  orgId
+}) {
   const user = await User.findOne({ email })
     .select('+passwordHash');
 
@@ -32,12 +44,13 @@ export async function loginUser({ email, password, orgId }) {
     throw new HttpError(401, 'Invalid credentials');
   }
 
+  const refreshSecret = generateRefreshSecret();
+
   const session = new Session({
     userId: user._id,
     orgId: membership.orgId,
-    expiresAt: new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000
-    )
+    currentHash: digestRefreshSecret(refreshSecret),
+    expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS)
   });
 
   const accessToken = signAccess({
@@ -49,6 +62,8 @@ export async function loginUser({ email, password, orgId }) {
   await session.save();
 
   return {
+    refreshCookie: `${session._id}.${refreshSecret}`,
+    sessionExpiresAt: session.expiresAt,
     accessToken,
     expiresIn: 600,
     user: {

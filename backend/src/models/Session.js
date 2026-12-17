@@ -31,6 +31,12 @@ const sessionSchema = new mongoose.Schema({
     select: false
   },
 
+  usedHashes: {
+    type: [String],
+    default: [],
+    select: false
+  },
+
   version: {
     type: Number,
     default: 0,
@@ -49,3 +55,4 @@ export const Session = mongoose.model(
   'Session',
   sessionSchema
 );
+
