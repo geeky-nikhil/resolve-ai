@@ -1,9 +1,11 @@
-﻿import { errorHandler } from './middleware/errorHandler.js';
+﻿import { auth } from './routes/auth.js';
+import { errorHandler } from './middleware/errorHandler.js';
 import express from 'express';
 import { tickets } from './routes/tickets.js';
 export const app = express();
 
 app.use(express.json({ limit: '100kb' }));
+app.use('/api/auth', auth);
 app.use('/api/tickets', tickets);
 
 app.get('/health', (_req, res) => {
@@ -31,4 +33,5 @@ app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 app.use(errorHandler);
+
 
