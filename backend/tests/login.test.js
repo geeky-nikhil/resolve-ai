@@ -19,6 +19,7 @@ const password = randomUUID();
 const orgName = `LoginTest-${randomUUID()}`;
 
 const url = '/api/auth/login';
+process.env.APP_ORIGIN = 'http://127.0.0.1:5173';
 
 let userId;
 let orgId;
@@ -68,6 +69,7 @@ after(async () => {
 test('Login returns a signed access token', async () => {
   const res = await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({ email, password, orgId })
     .expect(200);
 
@@ -82,6 +84,7 @@ test('Login returns a signed access token', async () => {
 test('Access token contains expected claims', async () => {
   const res = await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({ email, password, orgId })
     .expect(200);
 
@@ -101,6 +104,7 @@ test('Access token contains expected claims', async () => {
 test('Login creates the correct database session', async () => {
   const res = await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({ email, password, orgId })
     .expect(200);
 
@@ -117,6 +121,7 @@ test('Login creates the correct database session', async () => {
 test('Login rejects missing fields', async () => {
   await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({})
     .expect(400);
 });
@@ -124,6 +129,7 @@ test('Login rejects missing fields', async () => {
 test('Login rejects malformed organization ID', async () => {
   await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({
       email,
       password,
@@ -135,6 +141,7 @@ test('Login rejects malformed organization ID', async () => {
 test('Login rejects oversized password input', async () => {
   await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({
       email,
       password: 'A'.repeat(129),
@@ -146,6 +153,7 @@ test('Login rejects oversized password input', async () => {
 test('Login accepts normalized email', async () => {
   const res = await request(app)
     .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
     .send({
       email: email.toUpperCase(),
       password,
@@ -154,4 +162,114 @@ test('Login accepts normalized email', async () => {
     .expect(200);
 
   assert.equal(res.body.user.email, email);
+});
+
+test('Authenticated profile returns correct identity', async () => {
+  const login = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const profile = await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', 'Bearer ' + login.body.accessToken)
+    .expect(200);
+
+  assert.equal(profile.body.userId, userId);
+  assert.equal(profile.body.orgId, orgId);
+  assert.equal(profile.body.role, 'ADMIN');
+});
+
+test('Profile returns only approved public fields', async () => {
+  const login = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const profile = await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', 'Bearer ' + login.body.accessToken)
+    .expect(200);
+
+  assert.deepEqual(
+    Object.keys(profile.body).sort(),
+    ['orgId', 'role', 'userId']
+  );
+
+  assert.equal(profile.headers['cache-control'], 'no-store');
+});
+
+test('Login rejects untrusted origin', async () => {
+  await request(app)
+    .post(url)
+    .set('Origin', 'https://untrusted.example')
+    .send({})
+    .expect(403);
+});
+
+test('Unavailable session returns unauthorized', async (t) => {
+  const result = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  t.mock.method(Session, 'findOne', () => ({
+    lean: async () => null
+  }));
+
+  await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', 'Bearer ' + result.body.accessToken)
+    .expect(401);
+});
+
+test('Session lookup requires active and unexpired session', async (t) => {
+  const result = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  const original = Session.findOne.bind(Session);
+
+  let observedFilter;
+
+  t.mock.method(Session, 'findOne', (filter) => {
+    observedFilter = filter;
+    return original(filter);
+  });
+
+  await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', 'Bearer ' + result.body.accessToken)
+    .expect(200);
+
+  assert.equal(observedFilter.revokedAt, null);
+  assert.ok(observedFilter.expiresAt.$gt instanceof Date);
+  assert.equal(observedFilter.userId, userId);
+  assert.equal(observedFilter.orgId, orgId);
+});
+
+test('Database failure returns generic 500', async (t) => {
+  const result = await request(app)
+    .post(url)
+    .set('Origin', process.env.APP_ORIGIN)
+    .send({ email, password, orgId })
+    .expect(200);
+
+  t.mock.method(Session, 'findOne', () => {
+    throw new Error('Simulated database unavailable');
+  });
+
+  const response = await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', 'Bearer ' + result.body.accessToken)
+    .expect(500);
+
+  assert.deepEqual(response.body, {
+    error: 'Internal server error'
+  });
 });

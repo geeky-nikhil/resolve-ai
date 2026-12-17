@@ -12,6 +12,10 @@ import {
   validateAuth
 } from '../validators/authValidator.js';
 
+import { requireAuth } from '../middleware/auth.js';
+import { requireTrustedOrigin } from '../middleware/trustedOrigin.js';
+import { getProfile } from '../controllers/profileController.js';
+
 export const auth = Router();
 
 const loginLimiter = rateLimit({
@@ -32,7 +36,14 @@ auth.post(
 
 auth.post(
   '/login',
+  requireTrustedOrigin,
   loginLimiter,
   validateAuth(loginSchema),
   login
+);
+
+auth.get(
+  '/me',
+  requireAuth,
+  getProfile
 );

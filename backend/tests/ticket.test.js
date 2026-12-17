@@ -1,3 +1,8 @@
+import { randomBytes } from 'node:crypto';
+import { User } from '../src/models/User.js';
+import { Organization } from '../src/models/Organization.js';
+import { Membership } from '../src/models/Membership.js';
+import { Session } from '../src/models/Session.js';
 ﻿import 'dotenv/config';
 import {
   test,
@@ -21,6 +26,15 @@ const url = '/api/tickets';
 const runId = randomUUID();
 const createdIds = [];
 
+process.env.JWT_SECRET = randomBytes(32).toString('hex');
+process.env.APP_ORIGIN = 'http://127.0.0.1:5173';
+
+const fixtureEmail = 'ticket-' + runId + '@example.com';
+const fixtureOrg = 'Ticket-Test-' + runId;
+const fixturePassword = randomUUID();
+const ticketClient = request.agent(app);
+
+
 before(async () => {
   if (uri !== expectedUri || uri === process.env.MONGO_URI) {
     throw new Error('Refusing unsafe test database configuration');
@@ -33,6 +47,34 @@ before(async () => {
   assert.equal(mongoose.connection.name, 'resolve_ai_test');
 
   console.log('Connected to isolated test database');
+
+const registration = await request(app)
+  .post('/api/auth/register')
+  .send({
+    email: fixtureEmail,
+    password: fixturePassword,
+    orgName: fixtureOrg
+  })
+  .expect(201);
+
+const login = await request(app)
+  .post('/api/auth/login')
+  .set('Origin', process.env.APP_ORIGIN)
+  .send({
+    email: fixtureEmail,
+    password: fixturePassword,
+    orgId: registration.body.organization.id
+  })
+  .expect(200);
+
+assert.ok(login.body.accessToken);
+
+ticketClient.set(
+  'Authorization',
+  'Bearer ' + login.body.accessToken
+);
+
+console.log('Authenticated ticket fixture created');
 });
 
 after(async () => {
@@ -46,12 +88,26 @@ after(async () => {
       });
     }
   } finally {
-    await mongoose.disconnect();
+    try {
+  if (mongoose.connection.name === 'resolve_ai_test') {
+    const user = await User.findOne({ email: fixtureEmail });
+
+    if (user) {
+      await Session.deleteMany({ userId: user._id });
+      await Membership.deleteMany({ userId: user._id });
+      await User.deleteOne({ _id: user._id });
+    }
+
+    await Organization.deleteMany({ name: fixtureOrg });
+  }
+} finally {
+  await mongoose.disconnect();
+}
   }
 });
 
 async function createFixture() {
-  const response = await request(app)
+  const response = await ticketClient
     .post(url)
     .send({
       title: 'Test ticket ' + runId,
@@ -89,7 +145,7 @@ test('Create ticket with correct defaults', async () => {
 test('Retrieve ticket by ID', async () => {
   const ticket = await createFixture();
 
-  const res = await request(app)
+  const res = await ticketClient
     .get(`${url}/${ticket._id}`)
     .expect(200);
 
@@ -101,7 +157,7 @@ test('Retrieve ticket by ID', async () => {
 test('List contains created ticket', async () => {
   const ticket = await createFixture();
 
-  const res = await request(app)
+  const res = await ticketClient
     .get(url)
     .expect(200);
 
@@ -116,7 +172,7 @@ test('List contains created ticket', async () => {
 test('Update priority and preserve other fields', async () => {
   const ticket = await createFixture();
 
-  const res = await request(app)
+  const res = await ticketClient
     .patch(`${url}/${ticket._id}`)
     .send({ priority: 'HIGH' })
     .expect(200);
@@ -132,7 +188,7 @@ test('Update priority and preserve other fields', async () => {
 test('Update title and description', async () => {
   const ticket = await createFixture();
 
-  const res = await request(app)
+  const res = await ticketClient
     .patch(`${url}/${ticket._id}`)
     .send({
       title: 'Updated title',
@@ -148,14 +204,14 @@ test('Update title and description', async () => {
 test('Filter tickets by status', async () => {
   const ticket = await createFixture();
 
-  const res = await request(app)
+  const res = await ticketClient
     .get(`${url}?status=OPEN`)
     .expect(200);
 
   assert.ok(res.body.every(item => item.status === 'OPEN'));
   assert.ok(res.body.some(item => item._id === ticket._id));
 
-  const resolved = await request(app)
+  const resolved = await ticketClient
     .get(`${url}?status=RESOLVED`)
     .expect(200);
 
@@ -164,7 +220,7 @@ test('Filter tickets by status', async () => {
 
 // 8. Invalid title
 test('Reject empty title', async () => {
-  await request(app)
+  await ticketClient
     .post(url)
     .send({ title: '   ', description: 'Test' })
     .expect(400);
@@ -172,7 +228,7 @@ test('Reject empty title', async () => {
 
 // 9. Missing description
 test('Reject missing description', async () => {
-  await request(app)
+  await ticketClient
     .post(url)
     .send({ title: 'Test' })
     .expect(400);
@@ -180,7 +236,7 @@ test('Reject missing description', async () => {
 
 // 10. Title length
 test('Reject title exceeding 120 characters', async () => {
-  await request(app)
+  await ticketClient
     .post(url)
     .send({
       title: 'A'.repeat(121),
@@ -191,7 +247,7 @@ test('Reject title exceeding 120 characters', async () => {
 
 // 11. Description length
 test('Reject description exceeding 2000 characters', async () => {
-  await request(app)
+  await ticketClient
     .post(url)
     .send({
       title: 'Test',
@@ -204,7 +260,7 @@ test('Reject description exceeding 2000 characters', async () => {
 test('Reject invalid priority without partial update', async () => {
   const ticket = await createFixture();
 
-  await request(app)
+  await ticketClient
     .patch(`${url}/${ticket._id}`)
     .send({
       title: 'Should not change',
@@ -222,7 +278,7 @@ test('Reject invalid priority without partial update', async () => {
 test('Reject direct status modification', async () => {
   const ticket = await createFixture();
 
-  await request(app)
+  await ticketClient
     .patch(`${url}/${ticket._id}`)
     .send({ status: 'RESOLVED' })
     .expect(400);
@@ -232,7 +288,7 @@ test('Reject direct status modification', async () => {
 test('Reject empty PATCH request', async () => {
   const ticket = await createFixture();
 
-  await request(app)
+  await ticketClient
     .patch(`${url}/${ticket._id}`)
     .send({})
     .expect(400);
@@ -240,7 +296,7 @@ test('Reject empty PATCH request', async () => {
 
 // 15. Invalid ObjectId
 test('Reject malformed ticket ID', async () => {
-  await request(app)
+  await ticketClient
     .get(`${url}/invalid-id`)
     .expect(400);
 });
@@ -249,14 +305,14 @@ test('Reject malformed ticket ID', async () => {
 test('Return 404 for nonexistent ticket', async () => {
   const id = new mongoose.Types.ObjectId();
 
-  await request(app)
+  await ticketClient
     .get(`${url}/${id}`)
     .expect(404);
 });
 
 // 17. Invalid filter
 test('Reject invalid status filter', async () => {
-  await request(app)
+  await ticketClient
     .get(`${url}?status=INVALID`)
     .expect(400);
 });
@@ -265,22 +321,22 @@ test('Reject invalid status filter', async () => {
 test('Delete ticket and verify repeated deletion', async () => {
   const ticket = await createFixture();
 
-  await request(app)
+  await ticketClient
     .delete(`${url}/${ticket._id}`)
     .expect(204);
 
-  await request(app)
+  await ticketClient
     .get(`${url}/${ticket._id}`)
     .expect(404);
 
-  await request(app)
+  await ticketClient
     .delete(`${url}/${ticket._id}`)
     .expect(404);
 });
 
 // 19. Malformed JSON
 test('Reject malformed JSON', async () => {
-  await request(app)
+  await ticketClient
     .post(url)
     .set('Content-Type', 'application/json')
     .send('{"title":')
@@ -300,7 +356,7 @@ test('Internal errors do not expose sensitive details', async (t) => {
     throw new Error('Private database failure details');
   });
 
-  const res = await request(app)
+  const res = await ticketClient
     .get(url)
     .expect(500);
 

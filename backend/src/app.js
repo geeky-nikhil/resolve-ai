@@ -1,12 +1,15 @@
-﻿import { auth } from './routes/auth.js';
+﻿import { requireAuth } from './middleware/auth.js';
+import cookieParser from 'cookie-parser';
+import { auth } from './routes/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import express from 'express';
 import { tickets } from './routes/tickets.js';
 export const app = express();
 
 app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
 app.use('/api/auth', auth);
-app.use('/api/tickets', tickets);
+app.use('/api/tickets', requireAuth, tickets);
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', test: true });
@@ -33,5 +36,7 @@ app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 app.use(errorHandler);
+
+
 
 
