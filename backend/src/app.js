@@ -1,3 +1,4 @@
+﻿import { errorHandler } from './middleware/errorHandler.js';
 import express from 'express';
 import { tickets } from './routes/tickets.js';
 export const app = express();
@@ -29,3 +30,5 @@ app.get('/api/async-demo', async (_req, res) => {
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
+app.use(errorHandler);
+
