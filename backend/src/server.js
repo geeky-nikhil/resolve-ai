@@ -1,12 +1,17 @@
-import 'dotenv/config';
+﻿import 'dotenv/config';
 import { app } from './app.js';
 import { connectDB } from './config/db.js';
+import { validateAuthConfig } from './config/authConfig.js';
 
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
 
 async function startServer() {
   try {
+    validateAuthConfig();
+
+    console.log('Authentication configuration verified');
+
     await connectDB();
 
     app.listen(port, host, () => {
