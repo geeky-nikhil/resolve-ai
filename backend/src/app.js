@@ -1,8 +1,9 @@
 import express from 'express';
-
+import { tickets } from './routes/tickets.js';
 export const app = express();
 
 app.use(express.json({ limit: '100kb' }));
+app.use('/api/tickets', tickets);
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', test: true });
