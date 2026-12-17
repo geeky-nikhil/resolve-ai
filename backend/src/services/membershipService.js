@@ -8,7 +8,7 @@ export async function inviteMember(auth, email, role) {
     throw new HttpError(403, 'Forbidden');
   }
 
-  const user = await User.findOne({ email }).select('_id');
+  const user = await User.findOne({ email, verifiedAt: { $ne: null } }).select('_id');
 
   if (!user) {
     throw new HttpError(404, 'Account not found');

@@ -57,6 +57,12 @@ const registration = await request(app)
   })
   .expect(201);
 
+// Verified ticket fixture
+await User.updateOne(
+  { email: fixtureEmail },
+  { $set: { verifiedAt: new Date() } }
+);
+
 const login = await request(app)
   .post('/api/auth/login')
   .set('Origin', process.env.APP_ORIGIN)

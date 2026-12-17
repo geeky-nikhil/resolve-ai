@@ -1,4 +1,10 @@
-﻿import { refresh } from '../controllers/refreshController.js';
+﻿import {
+  sendVerification,
+  verifyEmail
+} from '../controllers/verificationController.js';
+
+import { logout, logoutAll } from '../controllers/logoutController.js';
+import { refresh } from '../controllers/refreshController.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
@@ -61,4 +67,44 @@ auth.post(
   requireTrustedOrigin,
   refreshLimiter,
   refresh
+);
+
+auth.post(
+  '/logout',
+  requireTrustedOrigin,
+  requireAuth,
+  logout
+);
+
+auth.post(
+  '/logout-all',
+  requireTrustedOrigin,
+  requireAuth,
+  logoutAll
+);
+
+const verificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many verification requests'
+  }
+});
+
+auth.post(
+  '/verification/request',
+  requireTrustedOrigin,
+  requireAuth,
+  verificationLimiter,
+  sendVerification
+);
+
+auth.post(
+  '/verification/confirm',
+  requireTrustedOrigin,
+  requireAuth,
+  verificationLimiter,
+  verifyEmail
 );

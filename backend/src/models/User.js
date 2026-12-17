@@ -1,5 +1,18 @@
 ﻿import mongoose from 'mongoose';
 
+const challengeSchema = new mongoose.Schema({
+  id: String,
+  digest: String,
+  expiresAt: Date,
+  sentAt: Date,
+  attempts: {
+    type: Number,
+    default: 0
+  }
+}, {
+  _id: false
+});
+
 const userSchema = new mongoose.Schema({
   email: {
     type: String,
@@ -18,6 +31,12 @@ const userSchema = new mongoose.Schema({
   verifiedAt: {
     type: Date,
     default: null
+  },
+
+  challenge: {
+    type: challengeSchema,
+    select: false,
+    default: undefined
   }
 }, {
   timestamps: true

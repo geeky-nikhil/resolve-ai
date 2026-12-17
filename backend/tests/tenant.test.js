@@ -42,6 +42,12 @@ async function createUser(label) {
   const orgId = res.body.organization.id;
 
   userIds.push(id);
+
+  // Verified tenant fixture
+  await User.updateOne(
+    { _id: id },
+    { $set: { verifiedAt: new Date() } }
+  );
   orgIds.push(orgId);
 
   return { id, email, password, orgId };

@@ -52,3 +52,86 @@ mocking and integration testing.
 ## Next milestone
 
 Authentication and tenant security.
+
+---
+
+## Week 2 - Authentication and Tenant Security
+
+### Day 1 - Registration and identity
+
+Implemented user registration, organization creation,
+membership management and Argon2id password hashing.
+
+### Day 2 - Login and JWT
+
+Implemented login, signed access tokens, database-backed
+sessions and login rate limiting.
+
+### Day 3 - Authentication middleware
+
+Implemented protected routes, authenticated identity,
+trusted-origin validation and session checks.
+
+### Day 4 - Refresh token management
+
+Implemented refresh token rotation, cookie configuration,
+session expiry and server-side revocation.
+
+### Day 5 - Authorization and multi-tenancy
+
+Implemented role-based authorization, organization-scoped
+ticket access, ownership, assignments, resolution,
+messaging and membership invitations.
+
+### Day 6 - Email verification and logout
+
+Implemented verification challenges, keyed OTP digests,
+expiry, attempt limits, resend cooldown, logout,
+logout-all and local SMTP integration testing.
+
+### Recorded testing milestones
+
+| Milestone | Passing tests |
+|---|---:|
+| Week 1 release | 21 |
+| Registration | 29 |
+| Login | 36 |
+| Authentication middleware | 49 |
+| Refresh rotation | 73 |
+| Authorization and tenancy | 96 |
+| Verification configuration | 101 |
+| Verification and SMTP checkpoint | 116 |
+
+The 116-test checkpoint completed in 7258.8972 ms.
+The standalone SMTP delivery test completed in 211.0221 ms.
+
+### Engineering decisions
+
+- Separate authentication and authorization.
+- Store password hashes using Argon2id.
+- Use short-lived access tokens.
+- Maintain server-side session state.
+- Store refresh credential digests.
+- Bind ticket access to organization and ownership.
+- Use separate JWT and verification secrets.
+- Keep development and test databases isolated.
+
+### Problems encountered
+
+- Local SMTP service was unavailable on port 1025.
+- Added a temporary SMTP server for automated testing.
+- Existing ticket fixtures required authenticated identities.
+- Email verification required verified test fixtures.
+- PowerShell displayed encoding artifacts for test symbols.
+- Git reported Windows line-ending conversion warnings.
+
+### Remaining work
+
+- Further concurrency and authorization regression coverage.
+- Production email infrastructure.
+- Database optimization and pagination.
+- Production monitoring.
+
+### Next milestone
+
+Week 3 - Database engineering and TypeScript.

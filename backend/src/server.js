@@ -1,4 +1,5 @@
-﻿import 'dotenv/config';
+﻿import { validateVerificationConfig } from './config/verification.js';
+import 'dotenv/config';
 import { app } from './app.js';
 import { connectDB } from './config/db.js';
 import { validateAuthConfig } from './config/authConfig.js';
@@ -9,6 +10,7 @@ const host = process.env.HOST || '127.0.0.1';
 async function startServer() {
   try {
     validateAuthConfig();
+    validateVerificationConfig();
 
     console.log('Authentication configuration verified');
 
@@ -24,3 +26,4 @@ async function startServer() {
 }
 
 startServer();
+

@@ -5,7 +5,89 @@ with Node.js, Express.js and MongoDB.
 
 ## Current release
 
-v0.1.0 - Backend Foundations
+v0.2.0 - Authentication and Tenant Security
+
+## Week 2 - Authentication and tenant security
+
+### Identity and authentication
+
+- Registration and organization creation
+- Argon2id password hashing
+- JWT access tokens with a ten-minute lifetime
+- Seven-day database-backed sessions
+- Refresh token rotation
+- HttpOnly refresh cookies
+- Logout and logout-all
+- Email verification using six-digit codes
+- Login and verification rate limiting
+
+### Authorization
+
+- ADMIN, AGENT and CUSTOMER roles
+- Organization-scoped ticket operations
+- Customer ticket ownership
+- Membership invitations and acceptance
+- Member role management
+- Ticket assignment and resolution
+- Ticket messaging
+
+### Authentication endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /api/auth/register | Register account |
+| POST | /api/auth/login | Authenticate |
+| GET | /api/auth/me | Retrieve identity |
+| POST | /api/auth/refresh | Rotate refresh credential |
+| POST | /api/auth/logout | End current session |
+| POST | /api/auth/logout-all | End account sessions |
+| POST | /api/auth/verification/request | Request email verification |
+| POST | /api/auth/verification/confirm | Confirm verification |
+
+### Access requirements
+
+Ticket and membership endpoints require authentication
+and a verified email address.
+
+Protected API requests use a Bearer access token.
+Browser authentication operations use trusted-origin validation.
+
+### Additional configuration
+
+Configure the following environment variables locally.
+
+- JWT_SECRET
+- OTP_SECRET
+- APP_ORIGIN
+- NODE_ENV
+- MONGO_URI
+- MONGO_TEST_URI
+
+JWT_SECRET and OTP_SECRET must be independently generated.
+Each secret uses 32 random bytes encoded as hexadecimal.
+
+Never commit the local .env file.
+
+### Email delivery
+
+Local SMTP delivery uses 127.0.0.1 on port 1025.
+Interactive development requires a running local SMTP service.
+
+The automated email integration test starts its own temporary
+SMTP server. Keep port 1025 available during testing.
+
+### Current limitations
+
+- Local email delivery only
+- No production deployment
+- No production monitoring
+- Ticket pagination is pending
+- Further concurrency and authorization regression coverage is planned
+
+## Week 1 - Backend foundations
+
+The following sections document the original backend milestone.
+The authentication requirements above apply to current ticket APIs.
 
 ## Implemented features
 
