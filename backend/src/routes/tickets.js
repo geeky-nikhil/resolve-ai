@@ -1,53 +1,56 @@
-
 import { Router } from 'express';
-import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import { Ticket } from '../models/Ticket.js';
 
 export const tickets = Router();
 
-const ticketRecords = [];
+// Validate MongoDB ObjectId
+tickets.param('id', (req, res, next, id) => {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({
+      error: 'Invalid ticket ID'
+    });
+  }
 
-// GET: Retrieve all tickets or filter by status
-tickets.get('/', (req, res) => {
+  next();
+});
+
+// GET all tickets with optional filtering
+tickets.get('/', async (req, res) => {
   const { status } = req.query;
-
-  const allowedStatuses = [
-    'OPEN',
-    'IN_PROGRESS',
-    'RESOLVED'
-  ];
+  const filter = {};
 
   if (status !== undefined) {
-    if (!allowedStatuses.includes(status)) {
+    if (!['OPEN', 'IN_PROGRESS', 'RESOLVED'].includes(status)) {
       return res.status(400).json({
         error: 'Invalid status'
       });
     }
 
-    const filteredTickets = ticketRecords.filter(
-      (ticket) => ticket.status === status
-    );
-
-    return res.json(filteredTickets);
+    filter.status = status;
   }
 
-  res.json(ticketRecords);
+  const records = await Ticket.find(filter)
+    .sort({ createdAt: -1 });
+
+  res.json(records);
 });
 
-// GET: Retrieve one ticket by ID
-tickets.get('/:id', (req, res) => {
-  const ticket = ticketRecords.find(
-    (item) => item.id === req.params.id
-  );
+// GET ticket by ID
+tickets.get('/:id', async (req, res) => {
+  const ticket = await Ticket.findById(req.params.id);
 
   if (!ticket) {
-    return res.status(404).json({ error: 'Ticket not found' });
+    return res.status(404).json({
+      error: 'Ticket not found'
+    });
   }
 
   res.json(ticket);
 });
 
-// POST: Create a new ticket
-tickets.post('/', (req, res) => {
+// POST create ticket
+tickets.post('/', async (req, res) => {
   const { title, description } = req.body ?? {};
 
   if (
@@ -58,48 +61,34 @@ tickets.post('/', (req, res) => {
     !description.trim() ||
     description.length > 2000
   ) {
-    return res.status(400).json({ error: 'Invalid ticket' });
-  }
-
-  const newTicket = {
-    id: randomUUID(),
-    title: title.trim(),
-    description: description.trim(),
-    status: 'OPEN',
-    priority: 'NORMAL'
-  };
-
-  ticketRecords.push(newTicket);
-  res.status(201).json(newTicket);
-});
-
-// PATCH: Update allowed ticket fields
-tickets.patch('/:id', (req, res) => {
-  const ticket = ticketRecords.find(
-    (item) => item.id === req.params.id
-  );
-
-  if (!ticket) {
-    return res.status(404).json({
-      error: 'Ticket not found'
+    return res.status(400).json({
+      error: 'Invalid ticket'
     });
   }
 
-  const updates = req.body ?? {};
-  const fields = Object.keys(updates);
-  const allowedFields = ['title', 'description', 'priority'];
+  const ticket = await Ticket.create({
+    title: title.trim(),
+    description: description.trim()
+  });
 
-  // Reject empty updates and unknown fields
+  res.status(201).json(ticket);
+});
+
+// PATCH ticket
+tickets.patch('/:id', async (req, res) => {
+  const updates = req.body ?? {};
+  const allowedFields = ['title', 'description', 'priority'];
+  const fields = Object.keys(updates);
+
   if (
     fields.length === 0 ||
-    fields.some((field) => !allowedFields.includes(field))
+    fields.some(field => !allowedFields.includes(field))
   ) {
     return res.status(400).json({
       error: 'Invalid update fields'
     });
   }
 
-  // Validate title
   if (
     'title' in updates &&
     (
@@ -113,7 +102,6 @@ tickets.patch('/:id', (req, res) => {
     });
   }
 
-  // Validate description
   if (
     'description' in updates &&
     (
@@ -127,7 +115,6 @@ tickets.patch('/:id', (req, res) => {
     });
   }
 
-  // Validate priority
   if (
     'priority' in updates &&
     !['LOW', 'NORMAL', 'HIGH'].includes(updates.priority)
@@ -137,33 +124,54 @@ tickets.patch('/:id', (req, res) => {
     });
   }
 
-  // Apply changes only after all validations pass
-  if ('title' in updates) {
-    ticket.title = updates.title.trim();
-  }
+  const ticket = await Ticket.findByIdAndUpdate(
+    req.params.id,
+    { $set: updates },
+    {
+      returnDocument: 'after',
+      runValidators: true
+    }
+  );
 
-  if ('description' in updates) {
-    ticket.description = updates.description.trim();
-  }
-
-  if ('priority' in updates) {
-    ticket.priority = updates.priority;
+  if (!ticket) {
+    return res.status(404).json({
+      error: 'Ticket not found'
+    });
   }
 
   res.json(ticket);
 });
 
-// DELETE: Remove a ticket
-tickets.delete('/:id', (req, res) => {
-  const index = ticketRecords.findIndex(
-    (item) => item.id === req.params.id
+// DELETE ticket
+tickets.delete('/:id', async (req, res) => {
+  const ticket = await Ticket.findByIdAndDelete(
+    req.params.id
   );
 
-  if (index === -1) {
-    return res.status(404).json({ error: 'Ticket not found' });
+  if (!ticket) {
+    return res.status(404).json({
+      error: 'Ticket not found'
+    });
   }
 
-  ticketRecords.splice(index, 1);
-
   res.status(204).send();
+});
+
+// Handle database errors
+tickets.use((error, req, res, next) => {
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  if (error.name === 'ValidationError') {
+    return res.status(400).json({
+      error: 'Validation failed'
+    });
+  }
+
+  console.error(error.message);
+
+  res.status(500).json({
+    error: 'Internal server error'
+  });
 });
